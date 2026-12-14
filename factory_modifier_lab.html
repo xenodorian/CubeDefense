@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Factory Modifier Lab</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0d1117;
+      --foreground: #e6edf3;
+      --card: #161b22;
+      --card-border: #30363d;
+      --border: #30363d;
+      --primary: #38bdf8;
+      --primary-foreground: #08121c;
+      --secondary: #21262d;
+      --secondary-foreground: #c9d1d9;
+      --muted-foreground: #8b949e;
+    }
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    .panel-scroll::-webkit-scrollbar { width: 6px; }
+    .panel-scroll::-webkit-scrollbar-track { background: transparent; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.3); border-radius: 3px; }
+    input[type="range"] { height: 4px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased select-none flex flex-col h-screen">
+  <!-- Top Bar -->
+  <header class="flex items-center justify-between gap-3 px-3 py-2 border-b border-[var(--card-border)] bg-[var(--card)] text-xs shrink-0 flex-wrap">
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <span class="font-semibold text-sm tracking-tight">3D Factory Modifier Lab</span>
+      <span class="text-[var(--muted-foreground)] hidden sm:inline">Drag to orbit · Scroll to zoom</span>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <label class="flex items-center gap-1 cursor-pointer text-[var(--muted-foreground)]">
+        <input id="orbitLight" type="checkbox" class="accent-[var(--primary)] cursor-pointer" />
+        <span>Orbit Light</span>
+      </label>
+      <label class="flex items-center gap-1 cursor-pointer text-[var(--muted-foreground)]">
+        <input id="wireframeToggle" type="checkbox" class="accent-[var(--primary)] cursor-pointer" />
+        <span>Wireframe</span>
+      </label>
+      <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+        <span>Preset</span>
+        <select id="savedFactorySelect" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+          <option value="ClassicBrickFactory" selected>ClassicBrickFactory</option>
+          <option value="CyberFoundry">CyberFoundry</option>
+          <option value="OilRefinery">OilRefinery</option>
+          <option value="FurnaceCitadel">FurnaceCitadel</option>
+          <option value="HoloPlant">HoloPlant</option>
+          <option value="MinimalDepot">MinimalDepot</option>
+        </select>
+      </label>
+      <button id="randomizeBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">
+        Randomize
+      </button>
+      <button id="resetBtn" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
+        Reset Default
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
+    <!-- Left: 3D WebGL Test Room -->
+    <section class="relative flex-1 bg-[#0b0e14] min-h-[320px] min-w-0">
+      <canvas id="glCanvas" class="block w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+      <div id="hud" class="pointer-events-none absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded bg-black/65 border border-white/10 text-[11px] font-mono text-slate-300 backdrop-blur-sm">
+        Tris: — · Shadow: 1024² · FPS: —
+      </div>
+      <div class="absolute top-2.5 left-2.5 flex gap-1.5">
+        <button id="resetCamBtn" class="px-2 py-1 rounded bg-black/60 hover:bg-black/80 border border-white/15 text-[11px] text-slate-200 cursor-pointer backdrop-blur-sm">
+          Reset View
+        </button>
+      </div>
+    </section>
+
+    <!-- Right: Modifier Controls Sidebar -->
+    <aside class="w-full md:w-[340px] lg:w-[365px] border-t md:border-t-0 md:border-l border-[var(--card-border)] bg-[var(--card)] flex flex-col min-h-0 shrink-0">
+      <!-- Save Factory Bar -->
+      <div class="p-2.5 border-b border-[var(--card-border)] space-y-2 text-xs shrink-0">
+        <div class="flex items-center gap-1.5">
+          <input id="factoryNameInput" type="text" placeholder="Factory name (e.g. IronWorks)" class="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]" />
+          <button id="saveFactoryBtn" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer shrink-0">
+            Save
+          </button>
+          <button id="loadFactoryBtn" title="Paste a saved factory code snippet to load it" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium hover:opacity-90 cursor-pointer shrink-0">
+            Load
+          </button>
+        </div>
+        <div id="exportBox" class="hidden p-2 rounded border border-[var(--border)] bg-[var(--background)] space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+            <span id="exportStatus">Paste in chat to use in game:</span>
+            <div class="flex items-center gap-1.5">
+              <button id="copySpecBtn" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer">
+                Copy
+              </button>
+              <button id="closeExportBtn" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Dismiss">✕</button>
+            </div>
+          </div>
+          <input id="exportText" type="text" readonly class="w-full px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] font-mono text-[11px] text-[var(--foreground)] select-all" />
+        </div>
+      </div>
+
+      <!-- Category Tabs -->
+      <div class="grid grid-cols-5 border-b border-[var(--card-border)] text-[11px] font-medium shrink-0">
+        <button data-tab="structure" class="tab-btn py-2 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)] cursor-pointer">Structure</button>
+        <button data-tab="stacks" class="tab-btn py-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Stacks</button>
+        <button data-tab="materials" class="tab-btn py-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Materials</button>
+        <button data-tab="shadows" class="tab-btn py-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Shadows</button>
+        <button data-tab="shaders" class="tab-btn py-2 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Shaders</button>
+      </div>
+
+      <!-- Scrollable Controls Body -->
+      <div class="panel-scroll flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
+
+        <!-- TAB 1: STRUCTURE -->
+        <div id="tab-structure" class="tab-panel space-y-3.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Factory Architecture</span>
+            <button id="newSeedBtn" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] text-[11px] cursor-pointer">
+              Random Seed
+            </button>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] leading-snug">
+            Sculpt the main industrial hall, roofline, side wings, robot hangar bay, and illuminated factory windows.
+          </p>
+
+          <div class="space-y-3">
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Hall Width</span><span id="val-hallW" class="font-mono tabular-nums">3.8</span></div>
+              <input id="hallW" type="range" min="2.2" max="6.4" step="0.1" value="3.8" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Hall Height</span><span id="val-hallH" class="font-mono tabular-nums">1.7</span></div>
+              <input id="hallH" type="range" min="1.0" max="3.4" step="0.1" value="1.7" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Hall Depth</span><span id="val-hallD" class="font-mono tabular-nums">2.1</span></div>
+              <input id="hallD" type="range" min="1.3" max="3.8" step="0.1" value="2.1" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+
+            <label class="block space-y-1">
+              <span>Roof Style</span>
+              <select id="roofStyle" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+                <option value="0" selected>Flat Parapet</option>
+                <option value="1">Sawtooth Sheds</option>
+                <option value="2">Pitched Gable</option>
+                <option value="3">Clerestory Monitor</option>
+              </select>
+            </label>
+
+            <label class="block space-y-1">
+              <span>Side Annex Wings</span>
+              <select id="annexCount" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+                <option value="0">None</option>
+                <option value="1" selected>Left Wing Only</option>
+                <option value="2">Both Wings (Symmetrical)</option>
+              </select>
+            </label>
+
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Annex Scale</span><span id="val-annexScale" class="font-mono tabular-nums">0.62</span></div>
+              <input id="annexScale" type="range" min="0.35" max="0.95" step="0.02" value="0.62" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+
+            <label class="flex items-center gap-2 cursor-pointer pt-0.5">
+              <input id="bayDoor" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+              <span>Front Robot Hangar Bay Door</span>
+            </label>
+
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Window Rows</span><span id="val-winRows" class="font-mono tabular-nums">2</span></div>
+              <input id="winRows" type="range" min="0" max="4" step="1" value="2" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Window Columns</span><span id="val-winCols" class="font-mono tabular-nums">8</span></div>
+              <input id="winCols" type="range" min="2" max="14" step="1" value="8" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Window Glow</span><span id="val-winGlow" class="font-mono tabular-nums">1.15</span></div>
+              <input id="winGlow" type="range" min="0" max="2.2" step="0.05" value="1.15" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Detail Seed</span><span id="val-seed" class="font-mono tabular-nums">42</span></div>
+              <input id="seed" type="range" min="1" max="200" step="1" value="42" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 2: STACKS & PIPES -->
+        <div id="tab-stacks" class="tab-panel hidden space-y-3.5">
+          <span class="font-semibold text-[var(--foreground)] block">Smokestacks, Silos &amp; Roof Greebles</span>
+          <p class="text-[11px] text-[var(--muted-foreground)] leading-snug">
+            Configure tapered smokestacks with live animated smoke, cylindrical storage silos, and industrial rooftop machinery.
+          </p>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Smokestack Count</span><span id="val-stackCount" class="font-mono tabular-nums">4</span></div>
+            <input id="stackCount" type="range" min="0" max="6" step="1" value="4" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Stack Height</span><span id="val-stackHeight" class="font-mono tabular-nums">2.6</span></div>
+            <input id="stackHeight" type="range" min="1.0" max="5.0" step="0.1" value="2.6" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Stack Radius</span><span id="val-stackRadius" class="font-mono tabular-nums">0.19</span></div>
+            <input id="stackRadius" type="range" min="0.10" max="0.36" step="0.01" value="0.19" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Stack Taper (Top/Base)</span><span id="val-stackTaper" class="font-mono tabular-nums">0.72</span></div>
+            <input id="stackTaper" type="range" min="0.45" max="1.0" step="0.02" value="0.72" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Smoke Output</span><span id="val-smokeAmount" class="font-mono tabular-nums">1.0</span></div>
+            <input id="smokeAmount" type="range" min="0" max="1.6" step="0.05" value="1.0" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+
+          <div class="pt-2 border-t border-[var(--card-border)] space-y-3">
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Storage Silos</span><span id="val-siloCount" class="font-mono tabular-nums">1</span></div>
+              <input id="siloCount" type="range" min="0" max="3" step="1" value="1" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="block space-y-1">
+              <div class="flex justify-between"><span>Roof Pipes &amp; Greebles</span><span id="val-roofDetail" class="font-mono tabular-nums">0.70</span></div>
+              <input id="roofDetail" type="range" min="0" max="1.0" step="0.05" value="0.70" class="w-full accent-[var(--primary)] cursor-pointer" />
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="overhangBox" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+              <span>Elevated Side Turbine Housing</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 3: MATERIALS & BUMP -->
+        <div id="tab-materials" class="tab-panel hidden space-y-3.5">
+          <span class="font-semibold text-[var(--foreground)] block">Materials, Brick &amp; Bump Maps</span>
+
+          <label class="block space-y-1">
+            <span>Walls Pattern</span>
+            <select id="wallBumpType" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="0">None (Smooth)</option>
+              <option value="1" selected>Industrial Brick Masonry</option>
+              <option value="2">Corrugated Steel Siding</option>
+              <option value="3">Concrete Slabs &amp; Seams</option>
+              <option value="4">Riveted Iron Armor</option>
+              <option value="5">Hexagonal Industrial Grid</option>
+              <option value="6">Weathered Grit Noise</option>
+            </select>
+          </label>
+          <label class="block space-y-1">
+            <span>Roof / Trim Pattern</span>
+            <select id="roofBumpType" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="0">None (Smooth)</option>
+              <option value="1">Industrial Brick Masonry</option>
+              <option value="2" selected>Corrugated Steel Siding</option>
+              <option value="3">Concrete Slabs &amp; Seams</option>
+              <option value="4">Riveted Iron Armor</option>
+              <option value="5">Hexagonal Industrial Grid</option>
+              <option value="6">Weathered Grit Noise</option>
+            </select>
+          </label>
+          <label class="block space-y-1">
+            <span>Stacks Pattern</span>
+            <select id="stackBumpType" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="0">None (Smooth)</option>
+              <option value="1" selected>Industrial Brick Masonry</option>
+              <option value="2">Corrugated Steel Siding</option>
+              <option value="3">Concrete Slabs &amp; Seams</option>
+              <option value="4">Riveted Iron Armor</option>
+              <option value="5">Hexagonal Industrial Grid</option>
+              <option value="6">Weathered Grit Noise</option>
+            </select>
+          </label>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Bump Strength</span><span id="val-bumpStrength" class="font-mono tabular-nums">1.05</span></div>
+            <input id="bumpStrength" type="range" min="0" max="2.5" step="0.05" value="1.05" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Pattern Scale</span><span id="val-bumpScale" class="font-mono tabular-nums">5.0</span></div>
+            <input id="bumpScale" type="range" min="1" max="14" step="0.5" value="5.0" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <label class="flex items-center justify-between px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+              <span>Walls</span>
+              <input id="wallColor" type="color" value="#6e3c2c" class="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+              <span>Roof / Trim</span>
+              <input id="roofColor" type="color" value="#2b313c" class="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+              <span>Stacks</span>
+              <input id="stackColor" type="color" value="#523026" class="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+              <span>Windows / FX</span>
+              <input id="accentColor" type="color" value="#ffcf6e" class="w-6 h-5 border-0 bg-transparent cursor-pointer" />
+            </label>
+          </div>
+
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Specular Strength</span><span id="val-specStrength" class="font-mono tabular-nums">0.65</span></div>
+            <input id="specStrength" type="range" min="0" max="2.5" step="0.05" value="0.65" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Shininess</span><span id="val-shininess" class="font-mono tabular-nums">36</span></div>
+            <input id="shininess" type="range" min="4" max="256" step="2" value="36" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Metallic / Fresnel</span><span id="val-metallic" class="font-mono tabular-nums">0.30</span></div>
+            <input id="metallic" type="range" min="0" max="1" step="0.05" value="0.30" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Rim Light</span><span id="val-rimStrength" class="font-mono tabular-nums">0.45</span></div>
+            <input id="rimStrength" type="range" min="0" max="2.0" step="0.05" value="0.45" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Crevice AO</span><span id="val-aoStrength" class="font-mono tabular-nums">0.85</span></div>
+            <input id="aoStrength" type="range" min="0" max="1.5" step="0.05" value="0.85" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Ambient Fill</span><span id="val-ambient" class="font-mono tabular-nums">0.24</span></div>
+            <input id="ambient" type="range" min="0.02" max="0.85" step="0.02" value="0.24" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+        </div>
+
+        <!-- TAB 4: SHADOWS & LIGHT -->
+        <div id="tab-shadows" class="tab-panel hidden space-y-3.5">
+          <span class="font-semibold text-[var(--foreground)] block">Real-Time Shadow Map &amp; Light</span>
+          <p class="text-[11px] text-[var(--muted-foreground)] leading-snug">
+            Two-pass 1024×1024 shadow map casting real-time shadows from the factory, smokestacks, and silos onto the studio floor and onto itself.
+          </p>
+
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="shadowsEnabled" type="checkbox" checked class="accent-[var(--primary)] cursor-pointer" />
+            <span>Enable Real-Time Shadows</span>
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Shadow Opacity</span><span id="val-shadowOpacity" class="font-mono tabular-nums">0.80</span></div>
+            <input id="shadowOpacity" type="range" min="0" max="1" step="0.05" value="0.80" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Shadow Softness (PCF)</span><span id="val-shadowSoftness" class="font-mono tabular-nums">1.25</span></div>
+            <input id="shadowSoftness" type="range" min="0" max="3.0" step="0.1" value="1.25" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Light Azimuth</span><span id="val-lightAz" class="font-mono tabular-nums">318°</span></div>
+            <input id="lightAz" type="range" min="0" max="360" step="1" value="318" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Light Elevation</span><span id="val-lightEl" class="font-mono tabular-nums">44°</span></div>
+            <input id="lightEl" type="range" min="12" max="85" step="1" value="44" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Key Light Intensity</span><span id="val-lightIntensity" class="font-mono tabular-nums">1.20</span></div>
+            <input id="lightIntensity" type="range" min="0.2" max="2.2" step="0.05" value="1.20" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+        </div>
+
+        <!-- TAB 5: SHADERS & FX -->
+        <div id="tab-shaders" class="tab-panel hidden space-y-3.5">
+          <span class="font-semibold text-[var(--foreground)] block">Shading Model &amp; Shader FX</span>
+
+          <label class="block space-y-1">
+            <span>Shading Model</span>
+            <select id="shadingModel" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="0" selected>Blinn-Phong + Fresnel</option>
+              <option value="1">Toon / Cel-Shaded</option>
+              <option value="2">Flat / Faceted Normals</option>
+              <option value="3">Normals Debug (RGB)</option>
+              <option value="4">Ambient Occlusion Only</option>
+            </select>
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Toon Bands</span><span id="val-toonBands" class="font-mono tabular-nums">4</span></div>
+            <input id="toonBands" type="range" min="2" max="8" step="1" value="4" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+
+          <label class="block space-y-1 pt-2 border-t border-[var(--card-border)]">
+            <span>Shader FX Mode</span>
+            <select id="shaderFx" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer">
+              <option value="0" selected>None (Standard Industrial)</option>
+              <option value="1">Iridescent / Oil Slick</option>
+              <option value="2">Edge Wear / Soot &amp; Scuffs</option>
+              <option value="3">Emissive Circuit Seams</option>
+              <option value="4">Hologram / Scanlines</option>
+              <option value="5">Thermal / Heat Map</option>
+              <option value="6">Fiery Furnace Glow</option>
+            </select>
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>Shader FX Intensity</span><span id="val-fxIntensity" class="font-mono tabular-nums">0.75</span></div>
+            <input id="fxIntensity" type="range" min="0" max="1.5" step="0.05" value="0.75" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+          <label class="block space-y-1">
+            <div class="flex justify-between"><span>FX Animation Speed</span><span id="val-fxSpeed" class="font-mono tabular-nums">1.0</span></div>
+            <input id="fxSpeed" type="range" min="0" max="3.0" step="0.1" value="1.0" class="w-full accent-[var(--primary)] cursor-pointer" />
+          </label>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <script>
+  (() => {
+    // ------------------------------------------------------------------
+    // 1. State, Presets & UI Wiring
+    // ------------------------------------------------------------------
+    const DEFAULTS = {
+      hallW: 3.8, hallH: 1.7, hallD: 2.1,
+      roofStyle: 0, annexCount: 1, annexScale: 0.62,
+      bayDoor: true, winRows: 2, winCols: 8, winGlow: 1.15, seed: 42,
+      stackCount: 4, stackHeight: 2.6, stackRadius: 0.19, stackTaper: 0.72,
+      smokeAmount: 1.0, siloCount: 1, roofDetail: 0.70, overhangBox: true,
+      wallBumpType: 1, roofBumpType: 2, stackBumpType: 1, bumpStrength: 1.05, bumpScale: 5.0,
+      wallColor: '#6e3c2c', roofColor: '#2b313c', stackColor: '#523026', accentColor: '#ffcf6e',
+      specStrength: 0.65, shininess: 36, metallic: 0.30, rimStrength: 0.45, aoStrength: 0.85, ambient: 0.24,
+      shadowsEnabled: true, shadowOpacity: 0.80, shadowSoftness: 1.25, lightAz: 318, lightEl: 44, lightIntensity: 1.20,
+      shadingModel: 0, toonBands: 4, shaderFx: 0, fxIntensity: 0.75, fxSpeed: 1.0,
+      orbitLight: false, wireframeToggle: false
+    };
+
+    const SAVED_FACTORIES = {
+      ClassicBrickFactory: Object.assign({}, DEFAULTS),
+      CyberFoundry: Object.assign({}, DEFAULTS, {
+        hallW: 4.4, hallH: 2.1, hallD: 2.4, roofStyle: 1, annexCount: 2, annexScale: 0.58,
+        winRows: 3, winCols: 10, winGlow: 1.7, stackCount: 2, stackHeight: 3.1, stackRadius: 0.22,
+        siloCount: 3, roofDetail: 0.95, wallBumpType: 2, roofBumpType: 4, stackBumpType: 4, bumpStrength: 1.35, bumpScale: 6.5,
+        wallColor: '#242b38', roofColor: '#161b24', stackColor: '#1f2937', accentColor: '#38bdf8',
+        metallic: 0.75, specStrength: 1.25, shininess: 64, shaderFx: 3, fxIntensity: 0.85
+      }),
+      OilRefinery: Object.assign({}, DEFAULTS, {
+        hallW: 4.8, hallH: 1.5, hallD: 2.5, roofStyle: 0, annexCount: 2, annexScale: 0.75,
+        winRows: 1, winCols: 10, winGlow: 1.2, stackCount: 6, stackHeight: 3.8, stackRadius: 0.16, stackTaper: 0.65,
+        smokeAmount: 1.45, siloCount: 3, roofDetail: 1.0, wallBumpType: 4, roofBumpType: 2, stackBumpType: 4, bumpStrength: 1.2,
+        wallColor: '#2f343d', roofColor: '#1c2026', stackColor: '#23272e', accentColor: '#fb923c',
+        metallic: 0.65, specStrength: 1.3, shaderFx: 1, fxIntensity: 0.55, fxSpeed: 0.8
+      }),
+      FurnaceCitadel: Object.assign({}, DEFAULTS, {
+        hallW: 4.0, hallH: 2.6, hallD: 2.6, roofStyle: 3, annexCount: 2, annexScale: 0.70,
+        winRows: 2, winCols: 6, winGlow: 2.0, stackCount: 4, stackHeight: 3.2, stackRadius: 0.25, stackTaper: 0.82,
+        smokeAmount: 1.3, siloCount: 2, roofDetail: 0.85, wallBumpType: 3, roofBumpType: 4, stackBumpType: 1, bumpStrength: 1.4,
+        wallColor: '#291c1c', roofColor: '#1c171a', stackColor: '#331c18', accentColor: '#ff5a1f',
+        metallic: 0.50, shaderFx: 6, fxIntensity: 0.85, fxSpeed: 1.4
+      }),
+      HoloPlant: Object.assign({}, DEFAULTS, {
+        hallW: 4.2, hallH: 1.9, hallD: 2.2, roofStyle: 2, annexCount: 1, winRows: 2, winCols: 8, winGlow: 1.5,
+        stackCount: 3, stackHeight: 2.8, siloCount: 2, smokeAmount: 0.3, wallBumpType: 5, roofBumpType: 5, stackBumpType: 2, bumpStrength: 0.8,
+        wallColor: '#1e3a5f', roofColor: '#0f172a', stackColor: '#1e293b', accentColor: '#38bdf8',
+        metallic: 0.8, shaderFx: 4, fxIntensity: 1.25, fxSpeed: 1.8
+      }),
+      MinimalDepot: Object.assign({}, DEFAULTS, {
+        hallW: 2.8, hallH: 1.3, hallD: 1.8, roofStyle: 2, annexCount: 0, overhangBox: false,
+        winRows: 1, winCols: 4, stackCount: 1, stackHeight: 1.9, stackRadius: 0.16,
+        siloCount: 0, roofDetail: 0.2, smokeAmount: 0.65, wallBumpType: 1, roofBumpType: 2, stackBumpType: 1, wallColor: '#7a4b3a', roofColor: '#384152'
+      })
+    };
+
+    const state = Object.assign({}, DEFAULTS);
+    const GEO_KEYS = new Set([
+      'hallW','hallH','hallD','roofStyle','annexCount','annexScale','bayDoor',
+      'winRows','winCols','seed','stackCount','stackHeight','stackRadius',
+      'stackTaper','siloCount','roofDetail','overhangBox'
+    ]);
+    let meshDirty = true;
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === target;
+          b.classList.toggle('border-[var(--primary)]', active);
+          b.classList.toggle('text-[var(--foreground)]', active);
+          b.classList.toggle('border-transparent', !active);
+          b.classList.toggle('text-[var(--muted-foreground)]', !active);
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+          p.classList.toggle('hidden', p.id !== 'tab-' + target);
+        });
+      });
+    });
+
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+
+    function syncUIFromState() {
+      for (const [k, v] of Object.entries(state)) {
+        const el = document.getElementById(k);
+        if (!el) continue;
+        if (el.type === 'checkbox') el.checked = !!v;
+        else el.value = String(v);
+        const lbl = document.getElementById('val-' + k);
+        if (lbl) lbl.textContent = (k === 'lightAz' || k === 'lightEl')
+          ? `${Math.round(v)}°`
+          : (Number.isInteger(v) ? String(v) : Number(v).toFixed(2).replace(/0$/, ''));
+      }
+    }
+
+    for (const k of Object.keys(DEFAULTS)) {
+      const el = document.getElementById(k);
+      if (!el) continue;
+      el.addEventListener('input', () => {
+        if (el.type === 'checkbox') state[k] = el.checked;
+        else if (el.type === 'color') state[k] = el.value;
+        else state[k] = parseFloat(el.value);
+        const lbl = document.getElementById('val-' + k);
+        if (lbl) lbl.textContent = (k === 'lightAz' || k === 'lightEl')
+          ? `${Math.round(state[k])}°`
+          : (el.step === '1' ? String(state[k]) : Number(state[k]).toFixed(2).replace(/0$/, ''));
+        if (GEO_KEYS.has(k)) meshDirty = true;
+      });
+    }
+
+    document.getElementById('newSeedBtn').addEventListener('click', () => {
+      state.seed = Math.floor(Math.random() * 200) + 1;
+      syncUIFromState();
+      meshDirty = true;
+    });
+
+    document.getElementById('randomizeBtn').addEventListener('click', () => {
+      const pick = a => a[Math.floor(Math.random() * a.length)];
+      Object.assign(state, {
+        hallW: +(2.6 + Math.random() * 3.0).toFixed(1),
+        hallH: +(1.2 + Math.random() * 1.8).toFixed(1),
+        hallD: +(1.6 + Math.random() * 1.6).toFixed(1),
+        roofStyle: Math.floor(Math.random() * 4),
+        annexCount: Math.floor(Math.random() * 3),
+        annexScale: +(0.45 + Math.random() * 0.4).toFixed(2),
+        winRows: 1 + Math.floor(Math.random() * 3),
+        winCols: 4 + Math.floor(Math.random() * 8),
+        stackCount: 1 + Math.floor(Math.random() * 6),
+        stackHeight: +(1.6 + Math.random() * 2.8).toFixed(1),
+        stackRadius: +(0.13 + Math.random() * 0.16).toFixed(2),
+        siloCount: Math.floor(Math.random() * 4),
+        roofDetail: +(0.3 + Math.random() * 0.7).toFixed(2),
+        overhangBox: Math.random() > 0.35,
+        wallBumpType: 1 + Math.floor(Math.random() * 6),
+        roofBumpType: 1 + Math.floor(Math.random() * 6),
+        stackBumpType: 1 + Math.floor(Math.random() * 6),
+        wallColor: pick(['#6e3c2c','#3b4252','#4c352f','#2e3440','#5c4033','#374151']),
+        roofColor: pick(['#232830','#1e293b','#2b2626','#1c252c']),
+        stackColor: pick(['#523026','#2c313a','#3d251e','#1f2937']),
+        accentColor: pick(['#ffcf6e','#38bdf8','#fb923c','#4ade80','#e879f9']),
+        seed: Math.floor(Math.random() * 200) + 1
+      });
+      syncUIFromState();
+      meshDirty = true;
+    });
+
+    const STORAGE_KEY = 'factory_modifier_lab_saved_v1';
+    const savedSelect = document.getElementById('savedFactorySelect');
+    function rebuildSavedDropdown(selectedName) {
+      const prev = selectedName || savedSelect.value;
+      savedSelect.innerHTML = '';
+      for (const name of Object.keys(SAVED_FACTORIES)) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === prev) opt.selected = true;
+        savedSelect.appendChild(opt);
+      }
+    }
+    try {
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      for (const [k, v] of Object.entries(stored)) if (!SAVED_FACTORIES[k]) SAVED_FACTORIES[k] = v;
+      rebuildSavedDropdown('ClassicBrickFactory');
+    } catch (_) {}
+
+    savedSelect.addEventListener('change', e => {
+      const preset = SAVED_FACTORIES[e.target.value];
+      if (!preset) return;
+      Object.assign(state, DEFAULTS, preset);
+      syncUIFromState();
+      meshDirty = true;
+    });
+
+    const nameInput = document.getElementById('factoryNameInput');
+    const exportBox = document.getElementById('exportBox');
+    const exportText = document.getElementById('exportText');
+    const copySpecBtn = document.getElementById('copySpecBtn');
+
+    function copyExportText() {
+      exportText.focus();
+      exportText.select();
+      const done = () => {
+        copySpecBtn.textContent = 'Copied';
+        setTimeout(() => { copySpecBtn.textContent = 'Copy'; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(exportText.value).then(done).catch(() => { try { document.execCommand('copy'); done(); } catch (_) {} });
+      } else {
+        try { document.execCommand('copy'); done(); } catch (_) {}
+      }
+    }
+
+    document.getElementById('saveFactoryBtn').addEventListener('click', () => {
+      const rawName = (nameInput.value || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      const name = rawName || `CustomFactory_${Object.keys(SAVED_FACTORIES).length + 1}`;
+      nameInput.value = name;
+      const diff = {};
+      for (const [k, v] of Object.entries(state)) {
+        if (k === 'wireframeToggle' || k === 'orbitLight') continue;
+        const def = DEFAULTS[k];
+        if (typeof v === 'number' && typeof def === 'number') {
+          if (Math.abs(v - def) > 1e-6) diff[k] = Number(v.toFixed(4));
+        } else if (v !== def) diff[k] = v;
+      }
+      const fullParams = Object.assign({}, DEFAULTS, diff);
+      SAVED_FACTORIES[name] = fullParams;
+      try {
+        const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        stored[name] = fullParams;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+      } catch (_) {}
+      rebuildSavedDropdown(name);
+      exportText.value = `Save factory ${name}: ${JSON.stringify(diff)}`;
+      exportBox.classList.remove('hidden');
+      copyExportText();
+    });
+
+    copySpecBtn.addEventListener('click', copyExportText);
+    exportText.addEventListener('click', () => exportText.select());
+    document.getElementById('closeExportBtn').addEventListener('click', () => exportBox.classList.add('hidden'));
+
+    document.getElementById('loadFactoryBtn').addEventListener('click', () => {
+      const raw = prompt('Paste a factory code snippet (e.g. Save factory IronWorks: {...}) or raw JSON:');
+      if (!raw) return;
+      try {
+        const match = raw.match(/Save\s+factory\s+([a-zA-Z0-9_-]+)\s*:\s*(\{[\s\S]*\})/i);
+        const name = match ? match[1] : `Imported_${Object.keys(SAVED_FACTORIES).length + 1}`;
+        const parsed = JSON.parse(match ? match[2] : raw.trim());
+        if (parsed.bumpType !== undefined && parsed.wallBumpType === undefined) {
+          parsed.wallBumpType = parsed.bumpType;
+          parsed.roofBumpType = parsed.bumpType;
+          parsed.stackBumpType = parsed.bumpType;
+        }
+        const fullParams = Object.assign({}, DEFAULTS, parsed);
+        Object.assign(state, fullParams);
+        SAVED_FACTORIES[name] = fullParams;
+        try {
+          const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+          stored[name] = fullParams;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+        } catch (_) {}
+        nameInput.value = name;
+        rebuildSavedDropdown(name);
+        syncUIFromState();
+        meshDirty = true;
+      } catch (err) {
+        alert('Could not parse factory code: ' + err.message);
+      }
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      Object.assign(state, DEFAULTS);
+      savedSelect.value = 'ClassicBrickFactory';
+      syncUIFromState();
+      meshDirty = true;
+    });
+
+    syncUIFromState();
+
+    // ------------------------------------------------------------------
+    // 2. Minimal 3D Matrix Math & PRNG
+    // ------------------------------------------------------------------
+    function mat4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+    function mat4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+        o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      return o;
+    }
+    function mat4Perspective(fovy, aspect, near, far) {
+      const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+      return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+    }
+    function mat4Ortho(l, r, b, t, n, f) {
+      const lr = 1/(l-r), bt = 1/(b-t), nf = 1/(n-f);
+      return new Float32Array([-2*lr,0,0,0, 0,-2*bt,0,0, 0,0,2*nf,0, (l+r)*lr,(t+b)*bt,(f+n)*nf,1]);
+    }
+    function vec3Norm(v) { const l = Math.hypot(v[0],v[1],v[2]) || 1; return [v[0]/l, v[1]/l, v[2]/l]; }
+    function vec3Cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+    function vec3Dot(a, b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+    function mat4LookAt(eye, ctr, up) {
+      const z = vec3Norm([eye[0]-ctr[0], eye[1]-ctr[1], eye[2]-ctr[2]]);
+      const x = vec3Norm(vec3Cross(up, z));
+      const y = vec3Cross(z, x);
+      return new Float32Array([
+        x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+        -vec3Dot(x,eye), -vec3Dot(y,eye), -vec3Dot(z,eye), 1
+      ]);
+    }
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // Vertex layout (14 floats): pos(3), normal(3), tangent(3), uv(2), ao(1), edge(1), matId(1)
+    // matId: 0=Wall, 1=Roof/Trim, 2=Stack, 3=WindowGlow, 4=Metal/Silo/Pipe, 5=DarkBayDoor
+    const STRIDE = 14;
+    let stackTops = [];
+
+    function buildFactoryMesh() {
+      const verts = [];
+      const wireLines = [];
+      stackTops = [];
+      const rng = mulberry32(Math.round(state.seed) * 997 + 13);
+
+      function pushQuad(p0, p1, p2, p3, n, t, u0, v0, u1, v1, ao0, ao1, ao2, ao3, edge, matId) {
+        const pts = [p0, p1, p2, p3];
+        const uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        const aos = [ao0, ao1, ao2, ao3];
+        for (const i of [0, 1, 2, 0, 2, 3]) {
+          verts.push(
+            pts[i][0], pts[i][1], pts[i][2],
+            n[0], n[1], n[2],
+            t[0], t[1], t[2],
+            uvs[i][0], uvs[i][1],
+            aos[i], edge, matId
+          );
+        }
+        for (const [a, b] of [[0,1],[1,2],[2,3],[3,0]]) {
+          wireLines.push(pts[a][0], pts[a][1], pts[a][2], pts[b][0], pts[b][1], pts[b][2]);
+        }
+      }
+
+      function addBox(x0, y0, z0, x1, y1, z1, wallMat, roofMat, aoBase = 0.72) {
+        const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0), d = Math.abs(z1 - z0);
+        // Top (+Y)
+        pushQuad([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0],[1,0,0], 0,0,w,d, 1,1,1,1, 0.7, roofMat);
+        // Bottom (-Y)
+        pushQuad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0],[1,0,0], 0,0,w,d, aoBase,aoBase,aoBase,aoBase, 0.4, roofMat);
+        // Front (+Z)
+        pushQuad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1],[1,0,0], 0,0,w,h, aoBase,aoBase,1,1, 0.8, wallMat);
+        // Back (-Z)
+        pushQuad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1],[-1,0,0], 0,0,w,h, aoBase,aoBase,1,1, 0.8, wallMat);
+        // Right (+X)
+        pushQuad([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0],[0,0,-1], 0,0,d,h, aoBase,aoBase,1,1, 0.8, wallMat);
+        // Left (-X)
+        pushQuad([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0],[0,0,1], 0,0,d,h, aoBase,aoBase,1,1, 0.8, wallMat);
+      }
+
+      function addCylinder(cx, cz, y0, y1, r0, r1, segs, matId, capTopMat = 1) {
+        const h = y1 - y0;
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          const c0 = Math.cos(a0), s0 = Math.sin(a0);
+          const c1 = Math.cos(a1), s1 = Math.sin(a1);
+          const n = vec3Norm([(c0 + c1) * 0.5, 0.08, (s0 + s1) * 0.5]);
+          const t = vec3Norm([-(s0 + s1) * 0.5, 0, (c0 + c1) * 0.5]);
+          const u0 = (i / segs) * 2.0, u1 = ((i + 1) / segs) * 2.0;
+          pushQuad(
+            [cx + c0*r0, y0, cz + s0*r0],
+            [cx + c1*r0, y0, cz + s1*r0],
+            [cx + c1*r1, y1, cz + s1*r1],
+            [cx + c0*r1, y1, cz + s0*r1],
+            n, t, u0, 0, u1, h, 0.65, 0.65, 1.0, 1.0, 0.5, matId
+          );
+          // Top cap pie wedge as degenerate quad
+          pushQuad(
+            [cx, y1, cz],
+            [cx + c0*r1, y1, cz + s0*r1],
+            [cx + c1*r1, y1, cz + s1*r1],
+            [cx, y1, cz],
+            [0,1,0],[1,0,0], 0,0,0.5,0.5, 0.9,0.9,0.9,0.9, 0.3, capTopMat
+          );
+        }
+      }
+
+      function addPipeX(x0, x1, y, z, r, matId = 4) {
+        addBox(x0, y - r, z - r, x1, y + r, z + r, matId, matId, 0.82);
+      }
+
+      function addWindowRow(xStart, xEnd, yBot, yTop, zFace, zDir, cols) {
+        if (cols <= 0) return;
+        const span = xEnd - xStart;
+        const step = span / cols;
+        const padX = step * 0.22;
+        const off = zDir * 0.025;
+        const n = [0, 0, zDir];
+        const t = [zDir, 0, 0];
+        for (let i = 0; i < cols; i++) {
+          const wx0 = xStart + i * step + padX;
+          const wx1 = xStart + (i + 1) * step - padX;
+          // Recessed frame
+          addBox(wx0 - 0.03, yBot - 0.03, zFace + (zDir > 0 ? 0 : -0.04), wx1 + 0.03, yTop + 0.03, zFace + (zDir > 0 ? 0.04 : 0), 1, 1, 0.85);
+          // Glowing pane
+          if (zDir > 0) {
+            pushQuad([wx0,yBot,zFace+off+0.02],[wx1,yBot,zFace+off+0.02],[wx1,yTop,zFace+off+0.02],[wx0,yTop,zFace+off+0.02], n, t, 0,0,1,1, 1,1,1,1, 0.2, 3);
+          } else {
+            pushQuad([wx1,yBot,zFace+off-0.02],[wx0,yBot,zFace+off-0.02],[wx0,yTop,zFace+off-0.02],[wx1,yTop,zFace+off-0.02], n, t, 0,0,1,1, 1,1,1,1, 0.2, 3);
+          }
+        }
+      }
+
+      const W = state.hallW, H = state.hallH, D = state.hallD;
+      const hw = W * 0.5, hd = D * 0.5;
+
+      // Foundation concrete plinth
+      addBox(-hw - 0.14, 0, -hd - 0.14, hw + 0.14, 0.14, hd + 0.14, 1, 1, 0.65);
+
+      // Main Industrial Hall
+      addBox(-hw, 0.14, -hd, hw, 0.14 + H, hd, 0, 1, 0.72);
+      const roofY = 0.14 + H;
+
+      // Architectural pilasters / vertical buttress ribs along front & back
+      const ribCount = Math.max(3, Math.round(state.winCols / 2) + 1);
+      for (let i = 0; i <= ribCount; i++) {
+        const rx = -hw + (i / ribCount) * W;
+        addBox(rx - 0.06, 0.14, hd - 0.02, rx + 0.06, roofY + 0.06, hd + 0.07, 0, 1, 0.75);
+        addBox(rx - 0.06, 0.14, -hd - 0.07, rx + 0.06, roofY + 0.06, -hd + 0.02, 0, 1, 0.75);
+      }
+
+      // Roof Styles
+      const rStyle = Math.round(state.roofStyle);
+      if (rStyle === 0) {
+        // Flat Parapet with coping trim
+        const pH = 0.16, pT = 0.10;
+        addBox(-hw - 0.04, roofY, hd - pT, hw + 0.04, roofY + pH, hd + 0.04, 1, 1, 0.85);
+        addBox(-hw - 0.04, roofY, -hd - 0.04, hw + 0.04, roofY + pH, -hd + pT, 1, 1, 0.85);
+        addBox(-hw - 0.04, roofY, -hd, -hw + pT, roofY + pH, hd, 1, 1, 0.85);
+        addBox(hw - pT, roofY, -hd, hw + 0.04, roofY + pH, hd, 1, 1, 0.85);
+      } else if (rStyle === 1) {
+        // Sawtooth Factory Sheds (angled skylight bays)
+        const bays = Math.max(2, Math.round(W / 1.05));
+        const bw = W / bays;
+        const sh = 0.48;
+        for (let i = 0; i < bays; i++) {
+          const bx0 = -hw + i * bw, bx1 = bx0 + bw;
+          // Sloped roof quad
+          const nSlope = vec3Norm([-sh, bw, 0]);
+          pushQuad([bx0,roofY,hd],[bx1,roofY+sh,hd],[bx1,roofY+sh,-hd],[bx0,roofY,-hd], nSlope, [1,0,0], 0,0,bw,D, 0.9,1,1,0.9, 0.8, 1);
+          // Vertical skylight glazing on +X step
+          pushQuad([bx1,roofY,hd],[bx1,roofY,-hd],[bx1,roofY+sh,-hd],[bx1,roofY+sh,hd], [1,0,0],[0,0,-1], 0,0,D,sh, 1,1,1,1, 0.3, 3);
+          // Front & back triangular end-caps (as degenerate quads)
+          pushQuad([bx0,roofY,hd],[bx1,roofY,hd],[bx1,roofY+sh,hd],[bx0,roofY,hd], [0,0,1],[1,0,0], 0,0,bw,sh, 0.85,0.85,1,0.85, 0.7, 0);
+          pushQuad([bx1,roofY,-hd],[bx0,roofY,-hd],[bx1,roofY+sh,-hd],[bx1,roofY,-hd], [0,0,-1],[-1,0,0], 0,0,bw,sh, 0.85,0.85,1,0.85, 0.7, 0);
+        }
+      } else if (rStyle === 2) {
+        // Pitched Gable Roof
+        const peakH = Math.min(0.95, D * 0.36);
+        const nF = vec3Norm([0, hd, peakH]), nB = vec3Norm([0, hd, -peakH]);
+        pushQuad([-hw-0.08,roofY,hd+0.08],[hw+0.08,roofY,hd+0.08],[hw+0.08,roofY+peakH,0],[-hw-0.08,roofY+peakH,0], nF,[1,0,0], 0,0,W,hd, 0.9,0.9,1,1, 0.8, 1);
+        pushQuad([hw+0.08,roofY,-hd-0.08],[-hw-0.08,roofY,-hd-0.08],[-hw-0.08,roofY+peakH,0],[hw+0.08,roofY+peakH,0], nB,[-1,0,0], 0,0,W,hd, 0.9,0.9,1,1, 0.8, 1);
+        // Left & right gable triangles
+        pushQuad([hw,roofY,hd],[hw,roofY,-hd],[hw,roofY+peakH,0],[hw,roofY,hd], [1,0,0],[0,0,-1], 0,0,D,peakH, 0.85,0.85,1,0.85, 0.7, 0);
+        pushQuad([-hw,roofY,-hd],[-hw,roofY,hd],[-hw,roofY+peakH,0],[-hw,roofY,-hd], [-1,0,0],[0,0,1], 0,0,D,peakH, 0.85,0.85,1,0.85, 0.7, 0);
+      } else {
+        // Clerestory Monitor Roof
+        const mw = W * 0.76, md = D * 0.42, mh = 0.46;
+        addBox(-mw*0.5, roofY, -md*0.5, mw*0.5, roofY + mh, md*0.5, 0, 1, 0.85);
+        addWindowRow(-mw*0.46, mw*0.46, roofY + 0.10, roofY + mh - 0.10, md*0.5, 1, Math.max(3, Math.round(state.winCols * 0.7)));
+        addWindowRow(-mw*0.46, mw*0.46, roofY + 0.10, roofY + mh - 0.10, -md*0.5, -1, Math.max(3, Math.round(state.winCols * 0.7)));
+      }
+
+      // Windows on Front & Back facades (leaving clearance for center Robot Bay Door on bottom row)
+      const rows = Math.round(state.winRows), cols = Math.round(state.winCols);
+      const rowStep = (H - 0.28) / Math.max(1, rows);
+      for (let r = 0; r < rows; r++) {
+        const yB = 0.28 + r * rowStep + 0.06;
+        const yT = 0.28 + (r + 1) * rowStep - 0.08;
+        if (yT <= yB + 0.05) continue;
+        if (r === 0 && state.bayDoor) {
+          const sideCols = Math.max(1, Math.floor((cols - 2) / 2));
+          addWindowRow(-hw + 0.16, -0.56, yB, yT, hd, 1, sideCols);
+          addWindowRow( 0.56,  hw - 0.16, yB, yT, hd, 1, sideCols);
+        } else {
+          addWindowRow(-hw + 0.16, hw - 0.16, yB, yT, hd, 1, cols);
+        }
+        addWindowRow(-hw + 0.16, hw - 0.16, yB, yT, -hd, -1, cols);
+      }
+
+      // Front Robot Hangar Bay Door
+      if (state.bayDoor) {
+        const dw = Math.min(0.86, W * 0.26), dh = Math.min(0.78, H * 0.55);
+        // Frame awning + pillars
+        addBox(-dw*0.5 - 0.10, 0.14, hd, dw*0.5 + 0.10, 0.14 + dh + 0.10, hd + 0.16, 4, 1, 0.78);
+        // Recessed dark bay portal (no glowing transom window)
+        pushQuad([-dw*0.5,0.14,hd+0.165],[dw*0.5,0.14,hd+0.165],[dw*0.5,0.14+dh,hd+0.165],[-dw*0.5,0.14+dh,hd+0.165], [0,0,1],[1,0,0], 0,0,1,1, 0.5,0.5,0.7,0.7, 0.2, 5);
+      }
+
+      // Side Annex Wings
+      const aCount = Math.round(state.annexCount);
+      const aW = W * 0.34 * state.annexScale;
+      const aH = H * 0.62 * state.annexScale + 0.28;
+      const aD = D * 0.78;
+      if (aCount >= 1) {
+        addBox(-hw - aW, 0.14, -aD*0.5, -hw, 0.14 + aH, aD*0.5, 0, 1, 0.72);
+        addWindowRow(-hw - aW + 0.12, -hw - 0.12, 0.32, Math.min(0.14 + aH - 0.16, 0.85), aD*0.5, 1, Math.max(1, Math.round(cols * 0.3)));
+      }
+      if (aCount >= 2) {
+        addBox(hw, 0.14, -aD*0.5, hw + aW, 0.14 + aH, aD*0.5, 0, 1, 0.72);
+        addWindowRow(hw + 0.12, hw + aW - 0.12, 0.32, Math.min(0.14 + aH - 0.16, 0.85), aD*0.5, 1, Math.max(1, Math.round(cols * 0.3)));
+      }
+
+      // Elevated Side Turbine Housing (Wolfsburg-style cantilevered box)
+      if (state.overhangBox) {
+        const ox0 = -hw - 0.18, ox1 = -hw + Math.min(1.15, W * 0.35);
+        const oy0 = 0.14 + H * 0.42, oy1 = 0.14 + H * 0.92;
+        const oz0 = -hd * 0.55, oz1 = hd * 0.55;
+        addBox(ox0, oy0, oz0, ox1, oy1, oz1, 4, 1, 0.82);
+        // Support columns
+        addBox(ox0 + 0.12, 0.14, oz1 - 0.22, ox0 + 0.28, oy0, oz1 - 0.06, 4, 1, 0.72);
+        addBox(ox0 + 0.12, 0.14, oz0 + 0.06, ox0 + 0.28, oy0, oz0 + 0.22, 4, 1, 0.72);
+      }
+
+      // Smokestacks
+      const sCnt = Math.round(state.stackCount);
+      if (sCnt > 0) {
+        const sSpan = Math.max(0.6, W * 0.72);
+        const sZ = -hd * 0.28;
+        const baseY = roofY + (rStyle === 3 ? 0.40 : 0.02);
+        const topY = baseY + state.stackHeight;
+        for (let i = 0; i < sCnt; i++) {
+          const t = sCnt === 1 ? 0.5 : i / (sCnt - 1);
+          const sx = -sSpan * 0.5 + t * sSpan;
+          const r0 = state.stackRadius;
+          const r1 = r0 * state.stackTaper;
+          // Square plinth collar
+          addBox(sx - r0*1.25, roofY - 0.02, sZ - r0*1.25, sx + r0*1.25, baseY + 0.18, sZ + r0*1.25, 1, 1, 0.78);
+          // Tapered cylindrical stack
+          addCylinder(sx, sZ, baseY + 0.16, topY, r0, r1, 14, 2, 5);
+          // Iron crown ring near top
+          addCylinder(sx, sZ, topY - 0.12, topY + 0.02, r1 * 1.16, r1 * 1.16, 14, 1, 5);
+          stackTops.push([sx, topY + 0.06, sZ, r1]);
+        }
+      }
+
+      // Cylindrical Storage Silos (rear-right side)
+      const silos = Math.round(state.siloCount);
+      for (let i = 0; i < silos; i++) {
+        const sr = 0.34;
+        const sx = hw + (aCount >= 2 ? aW : 0) + 0.42;
+        const sz = -hd * 0.42 + i * (sr * 2.25);
+        const sh = Math.min(H * 1.15, 1.35 + (i % 2) * 0.32);
+        addCylinder(sx, sz, 0.14, 0.14 + sh, sr, sr * 0.96, 16, 4, 1);
+        // Connecting overhead pipe to main hall
+        addPipeX(hw - 0.05, sx, 0.14 + sh * 0.75, sz, 0.06, 4);
+      }
+
+      // Procedural Roof Greebles, HVAC units & Pipes
+      const detail = state.roofDetail;
+      if (detail > 0.02 && rStyle !== 2) {
+        const count = Math.round(detail * 10);
+        for (let i = 0; i < count; i++) {
+          const gw = 0.18 + rng() * 0.42;
+          const gd = 0.18 + rng() * 0.34;
+          const gh = 0.10 + rng() * 0.28;
+          const gx = (rng() - 0.5) * (W - gw - 0.3);
+          const gz = (rng() * 0.65 - 0.15) * (D - gd - 0.25);
+          const gy = roofY + (rStyle === 1 ? 0.12 : 0.0);
+          addBox(gx - gw*0.5, gy, gz - gd*0.5, gx + gw*0.5, gy + gh, gz + gd*0.5, 4, 1, 0.80);
+          if (rng() > 0.45) {
+            addPipeX(gx - gw*0.5 - 0.25, gx + gw*0.5 + 0.25, gy + gh*0.55, gz, 0.035, 4);
+          }
+        }
+      }
+
+      return {
+        vertices: new Float32Array(verts),
+        vertexCount: verts.length / STRIDE,
+        wireframe: new Float32Array(wireLines),
+        wireCount: wireLines.length / 3
+      };
+    }
+
+    function buildRoomMesh() {
+      const verts = [];
+      function quad(p0, p1, p2, p3, n, t, u1, v1) {
+        const pts = [p0, p1, p2, p3], uvs = [[0,0],[u1,0],[u1,v1],[0,v1]];
+        for (const i of [0,1,2,0,2,3]) {
+          verts.push(pts[i][0],pts[i][1],pts[i][2], n[0],n[1],n[2], t[0],t[1],t[2], uvs[i][0],uvs[i][1], 1, 0, 0);
+        }
+      }
+      const R = 9.0, H = 7.5;
+      quad([-R,0,R],[R,0,R],[R,0,-R],[-R,0,-R],[0,1,0],[1,0,0], R*2, R*2);
+      quad([-R,0,-R],[R,0,-R],[R,H,-R],[-R,H,-R],[0,0,1],[1,0,0], R*2, H);
+      quad([-R,0,R],[-R,0,-R],[-R,H,-R],[-R,H,R],[1,0,0],[0,0,-1], R*2, H);
+      quad([R,0,-R],[R,0,R],[R,H,R],[R,H,-R],[-1,0,0],[0,0,1], R*2, H);
+      return { vertices: new Float32Array(verts), vertexCount: verts.length / STRIDE };
+    }
+
+    // ------------------------------------------------------------------
+    // 3. WebGL Setup & Shaders (Shadow Map + Main Industrial Shader + Smoke)
+    // ------------------------------------------------------------------
+    const canvas = document.getElementById('glCanvas');
+    const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+    if (!gl) { alert('WebGL not supported.'); return; }
+    const extDeriv = gl.getExtension('OES_standard_derivatives');
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+    function createProgram(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return p;
+    }
+
+    const shadowProg = createProgram(`
+      attribute vec3 aPos;
+      uniform mat4 uLightMVP;
+      varying float vDepth;
+      void main() {
+        vec4 p = uLightMVP * vec4(aPos, 1.0);
+        vDepth = p.z / p.w * 0.5 + 0.5;
+        gl_Position = p;
+      }
+    `, `
+      precision highp float;
+      varying float vDepth;
+      vec4 packDepth(float d) {
+        vec4 bitShift = vec4(16777216.0, 65536.0, 256.0, 1.0);
+        vec4 bitMask  = vec4(0.0, 1.0/256.0, 1.0/256.0, 1.0/256.0);
+        vec4 res = fract(d * bitShift);
+        res -= res.xxyz * bitMask;
+        return res;
+      }
+      void main() { gl_FragColor = packDepth(clamp(vDepth, 0.0, 1.0)); }
+    `);
+
+    const mainProg = createProgram(`
+      attribute vec3 aPos;
+      attribute vec3 aNormal;
+      attribute vec3 aTangent;
+      attribute vec2 aUV;
+      attribute float aAO;
+      attribute float aEdge;
+      attribute float aMatId;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      uniform mat4 uLightVP;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying vec3 vTangent;
+      varying vec2 vUV;
+      varying float vAO;
+      varying float vEdge;
+      varying float vMatId;
+      varying vec4 vLightSpacePos;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(mat3(uModel) * aNormal);
+        vTangent = normalize(mat3(uModel) * aTangent);
+        vUV = aUV;
+        vAO = aAO;
+        vEdge = aEdge;
+        vMatId = aMatId;
+        vLightSpacePos = uLightVP * wp;
+        gl_Position = uViewProj * wp;
+      }
+    `, `
+      ${extDeriv ? '#extension GL_OES_standard_derivatives : enable' : ''}
+      precision highp float;
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying vec3 vTangent;
+      varying vec2 vUV;
+      varying float vAO;
+      varying float vEdge;
+      varying float vMatId;
+      varying vec4 vLightSpacePos;
+
+      uniform int uIsRoom;
+      uniform vec3 uCamPos;
+      uniform vec3 uLightDir;
+      uniform float uLightIntensity;
+      uniform float uAmbient;
+
+      uniform int uWallBumpType;
+      uniform int uRoofBumpType;
+      uniform int uStackBumpType;
+      uniform float uBumpStrength;
+      uniform float uBumpScale;
+      uniform int uShadingModel;
+      uniform float uToonBands;
+
+      uniform vec3 uWallColor;
+      uniform vec3 uRoofColor;
+      uniform vec3 uStackColor;
+      uniform vec3 uAccentColor;
+      uniform float uWinGlow;
+
+      uniform float uSpecStrength;
+      uniform float uShininess;
+      uniform float uMetallic;
+      uniform float uRimStrength;
+      uniform float uAOStrength;
+
+      uniform sampler2D uShadowMap;
+      uniform float uShadowsEnabled;
+      uniform float uShadowOpacity;
+      uniform float uShadowSoftness;
+      uniform float uShadowTexel;
+
+      uniform int uShaderFx;
+      uniform float uFxIntensity;
+      uniform float uTime;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float noise2D(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i+vec2(1,0)), f.x), mix(hash21(i+vec2(0,1)), hash21(i+vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 4; i++) { v += a * noise2D(p); p *= 2.03; a *= 0.5; }
+        return v;
+      }
+      float unpackDepth(vec4 rgba) {
+        return dot(rgba, vec4(1.0/16777216.0, 1.0/65536.0, 1.0/256.0, 1.0));
+      }
+      float sampleShadow(vec4 lsPos, float ndotl) {
+        if (uShadowsEnabled < 0.5) return 1.0;
+        vec3 proj = lsPos.xyz / lsPos.w * 0.5 + 0.5;
+        if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) return 1.0;
+        float bias = max(0.0022 * (1.0 - ndotl), 0.0008);
+        float occ = 0.0;
+        float r = uShadowSoftness * uShadowTexel;
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            float d = unpackDepth(texture2D(uShadowMap, proj.xy + vec2(float(x), float(y)) * r));
+            occ += (proj.z - bias > d) ? 1.0 : 0.0;
+          }
+        }
+        return 1.0 - (occ / 9.0) * uShadowOpacity;
+      }
+      float evalHeight(vec2 uv, int bType) {
+        vec2 p = uv * uBumpScale;
+        if (bType == 1) {
+          // Industrial Brick Masonry
+          vec2 bp = vec2(p.x * 1.4, p.y * 3.0);
+          bp.x += step(1.0, mod(bp.y, 2.0)) * 0.5;
+          vec2 f = fract(bp);
+          float mortar = smoothstep(0.04, 0.11, min(f.x, 1.0 - f.x)) * smoothstep(0.06, 0.15, min(f.y, 1.0 - f.y));
+          return mortar * (0.85 + 0.15 * hash21(floor(bp)));
+        }
+        if (bType == 2) {
+          // Corrugated Steel
+          return 0.5 + 0.5 * sin(p.x * 16.0) * 0.85 + noise2D(p * 3.0) * 0.15;
+        }
+        if (bType == 3) {
+          // Concrete Slabs
+          vec2 f = abs(fract(p * 0.65) - 0.5);
+          float seam = smoothstep(0.45, 0.49, max(f.x, f.y));
+          return (1.0 - seam * 0.8) * (0.82 + 0.18 * fbm(p * 2.5));
+        }
+        if (bType == 4) {
+          // Riveted Iron Plates
+          vec2 f = fract(p * 0.8);
+          float seam = smoothstep(0.04, 0.08, min(min(f.x,1.0-f.x), min(f.y,1.0-f.y)));
+          float riv = 1.0 - smoothstep(0.06, 0.10, length(abs(f - 0.5) - vec2(0.38)));
+          return seam * 0.75 + riv * 0.25;
+        }
+        if (bType == 5) {
+          vec2 q = vec2(p.x * 1.15, p.y);
+          vec2 g = abs(fract(q) - 0.5);
+          return smoothstep(0.05, 0.12, 0.5 - max(g.x, g.y));
+        }
+        if (bType == 6) return fbm(p * 3.0);
+        return 0.5;
+      }
+      vec3 thinFilmIridescence(float ndotv, float shift) {
+        float phase = (1.0 - ndotv) * 4.5 + shift;
+        return 0.5 + 0.5 * cos(6.28318 * (phase + vec3(0.0, 0.33, 0.67)));
+      }
+
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 L = normalize(uLightDir);
+        vec3 V = normalize(uCamPos - vWorldPos);
+
+        if (uIsRoom == 1) {
+          vec2 g = abs(fract(vUV * 0.5) - 0.5);
+          float line = 1.0 - smoothstep(0.014, 0.030, min(g.x, g.y));
+          float isFloor = step(0.5, N.y);
+          vec3 col = mix(vec3(0.08, 0.10, 0.14), vec3(0.12, 0.15, 0.20), isFloor);
+          col = mix(col, vec3(0.24, 0.30, 0.40), line * (isFloor > 0.5 ? 0.55 : 0.28));
+          float vig = smoothstep(10.5, 1.5, length(vWorldPos.xz));
+          float ndotl = max(dot(N, L), 0.0);
+          float sh = sampleShadow(vLightSpacePos, ndotl);
+          vec3 lit = col * (0.28 + 0.72 * ndotl * sh * uLightIntensity) * (0.45 + 0.55 * vig);
+          gl_FragColor = vec4(lit, 1.0);
+          return;
+        }
+
+        if (uShadingModel == 2) {
+          ${extDeriv ? 'N = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));' : ''}
+        }
+
+        // Select independent material pattern per surface (walls, roof/trim, stacks; none on windows or dark bay interior)
+        int activeBump = 0;
+        if (vMatId < 0.5) activeBump = uWallBumpType;
+        else if (vMatId < 1.5 || (vMatId > 3.5 && vMatId < 4.5)) activeBump = uRoofBumpType;
+        else if (vMatId < 2.5) activeBump = uStackBumpType;
+
+        float bumpH = 0.5;
+        if (activeBump > 0 && uBumpStrength > 0.001) {
+          vec3 T = normalize(vTangent - N * dot(vTangent, N));
+          vec3 B = cross(N, T);
+          float eps = 0.004;
+          bumpH = evalHeight(vUV, activeBump);
+          float dX = (evalHeight(vUV + vec2(eps, 0.0), activeBump) - bumpH) / eps;
+          float dY = (evalHeight(vUV + vec2(0.0, eps), activeBump) - bumpH) / eps;
+          N = normalize(N - (T * dX + B * dY) * uBumpStrength * 0.036);
+        }
+
+        if (uShadingModel == 3) { gl_FragColor = vec4(N * 0.5 + 0.5, 1.0); return; }
+        float ao = clamp(mix(1.0, vAO, clamp(uAOStrength, 0.0, 1.5)) * (activeBump > 0 ? mix(1.0, 0.65 + 0.35 * bumpH, 0.45) : 1.0), 0.14, 1.0);
+        if (uShadingModel == 4) { gl_FragColor = vec4(vec3(ao), 1.0); return; }
+
+        float ndotl = max(dot(N, L), 0.0);
+        float sh = sampleShadow(vLightSpacePos, ndotl);
+        float diff = uShadingModel == 1 ? (floor(ndotl * uToonBands + 0.35) / uToonBands) : ndotl;
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), uShininess) * uSpecStrength;
+        if (uShadingModel == 1) spec = step(0.35, spec) * 0.85 * uSpecStrength;
+        float ndotv = max(dot(N, V), 0.0);
+        float fresnel = pow(1.0 - ndotv, 3.2);
+        float rim = pow(1.0 - ndotv, 2.6) * uRimStrength * (0.35 + 0.65 * max(dot(N, L) * 0.5 + 0.5, 0.0));
+
+        // Material albedo selection by matId
+        vec3 albedo = uWallColor;
+        vec3 emissive = vec3(0.0);
+        float localMetal = uMetallic;
+        if (vMatId > 0.5 && vMatId < 1.5) {
+          albedo = uRoofColor;
+          localMetal = max(uMetallic, 0.42);
+        } else if (vMatId > 1.5 && vMatId < 2.5) {
+          // Smokestack with subtle soot darkening near the top
+          float soot = smoothstep(2.2, 5.2, vWorldPos.y) * 0.42;
+          albedo = uStackColor * (1.0 - soot);
+        } else if (vMatId > 2.5 && vMatId < 3.5) {
+          // Illuminated industrial window pane
+          float paneVar = 0.78 + 0.22 * hash21(floor(vWorldPos.xy * 3.5));
+          albedo = uAccentColor * 0.4;
+          emissive = uAccentColor * uWinGlow * paneVar;
+        } else if (vMatId > 3.5 && vMatId < 4.5) {
+          // Silos / Pipes / Hangar steel
+          albedo = mix(uRoofColor, vec3(0.52, 0.58, 0.66), 0.52);
+          localMetal = max(uMetallic, 0.68);
+        } else if (vMatId > 4.5) {
+          // Dark hangar bay interior
+          albedo = vec3(0.04, 0.05, 0.07);
+        }
+
+        // Surface Shader FX
+        if (uShaderFx == 1) {
+          float flow = fbm(vWorldPos.xy * 1.4 + vec2(uTime * 0.3, -uTime * 0.2));
+          vec3 irid = thinFilmIridescence(ndotv, flow * 1.6 + uTime * 0.15);
+          albedo = mix(albedo, albedo * 0.38 + irid * 0.72, clamp(uFxIntensity * 0.65, 0.0, 1.0));
+          spec *= (1.0 + uFxIntensity * 0.6);
+        } else if (uShaderFx == 2) {
+          float scuff = fbm(vUV * 6.0 + vWorldPos.xz * 1.5);
+          float wear = smoothstep(0.42, 0.86, vEdge * 0.72 + scuff * 0.48) * clamp(uFxIntensity, 0.0, 1.2);
+          albedo = mix(albedo, vec3(0.82, 0.86, 0.92), clamp(wear * 0.65, 0.0, 0.9));
+          spec += wear * 0.5;
+        } else if (uShaderFx == 3) {
+          float pulse = 0.65 + 0.35 * sin(uTime * 3.0 + vWorldPos.y * 3.5);
+          float seam = clamp((1.0 - vAO) * 1.2 + (1.0 - bumpH) * 0.55, 0.0, 1.0);
+          emissive += uAccentColor * seam * pulse * uFxIntensity * 1.1;
+        } else if (uShaderFx == 4) {
+          float scan = 0.55 + 0.45 * sin(vWorldPos.y * 36.0 - uTime * 6.0);
+          albedo = mix(albedo, uAccentColor * 0.45, clamp(uFxIntensity * 0.75, 0.0, 1.0));
+          emissive += uAccentColor * (fresnel * 1.4 + 0.22) * scan * uFxIntensity * 1.0;
+        } else if (uShaderFx == 5) {
+          float heat = clamp(ndotl * 0.5 + (1.0 - vAO) * 0.45 + 0.15 * sin(uTime * 2.0 + vWorldPos.y * 2.5), 0.0, 1.0);
+          vec3 therm = heat < 0.5 ? mix(vec3(0.08,0.12,0.55), vec3(0.85,0.15,0.35), heat*2.0) : mix(vec3(0.85,0.15,0.35), vec3(1.0,0.85,0.20), (heat-0.5)*2.0);
+          albedo = mix(albedo, therm, clamp(uFxIntensity * 0.85, 0.0, 1.0));
+          emissive += therm * 0.22 * uFxIntensity;
+        } else if (uShaderFx == 6) {
+          float f1 = fbm(vWorldPos.xy * 1.8 + vec2(uTime * 0.28, -uTime * 0.52));
+          float flame = clamp(0.5 + 0.5 * sin((1.0 - ndotv) * 4.0 + f1 * 4.5 - uTime * 1.3), 0.0, 1.0);
+          vec3 fireCol = flame < 0.55 ? mix(vec3(0.75,0.04,0.01), vec3(1.0,0.36,0.02), flame/0.55) : mix(vec3(1.0,0.36,0.02), vec3(1.0,0.88,0.16), (flame-0.55)/0.45);
+          float inten = clamp(uFxIntensity, 0.0, 1.5);
+          albedo = mix(albedo, albedo * 0.28 + fireCol * 0.85, clamp(inten * 0.55, 0.0, 1.0));
+          emissive += fireCol * (0.18 + 0.72 * flame + fresnel * 0.45) * inten * 0.55;
+        }
+
+        vec3 specTint = mix(vec3(1.0), albedo * 1.35 + vec3(0.15), localMetal);
+        vec3 skyFill = mix(vec3(0.12, 0.14, 0.20), vec3(0.28, 0.34, 0.44), N.y * 0.5 + 0.5);
+        vec3 direct = (albedo * (1.0 - localMetal * 0.45) * diff + specTint * spec) * sh * uLightIntensity;
+        vec3 ambientCol = albedo * skyFill * uAmbient * 2.2 * ao;
+        vec3 rimCol = mix(vec3(0.65, 0.82, 1.0), uAccentColor, 0.42) * rim * (0.4 + 0.6 * ao);
+        vec3 envRefl = skyFill * fresnel * localMetal * 0.85 * ao;
+
+        vec3 color = ambientCol + direct * (0.55 + 0.45 * ao) + rimCol + envRefl + emissive;
+        color = color / (color + vec3(0.85)) * 1.38;
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `);
+
+    const wireProg = createProgram(
+      `attribute vec3 aPos; uniform mat4 uMVP; void main(){ gl_Position = uMVP * vec4(aPos * 1.001, 1.0); }`,
+      `precision mediump float; uniform vec4 uColor; void main(){ gl_FragColor = uColor; }`
+    );
+
+    // Shadow Map FBO (1024x1024)
+    const SHADOW_RES = 1024;
+    const shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_RES, SHADOW_RES, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const shadowRB = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, shadowRB);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_RES, SHADOW_RES);
+    const shadowFBO = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRB);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    // Buffers
+    const roomMesh = buildRoomMesh();
+    const roomVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, roomVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, roomMesh.vertices, gl.STATIC_DRAW);
+
+    const factoryVBO = gl.createBuffer();
+    const wireVBO = gl.createBuffer();
+    let factoryVertCount = 0, wireVertCount = 0;
+
+    // Unit solid box for animated smoke puffs
+    const boxVerts = new Float32Array([
+      -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+       0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
+      -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+      -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5,
+       0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,  0.5,-0.5, 0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+      -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5, -0.5,-0.5,-0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5
+    ]);
+    const smokeBoxVBO = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, smokeBoxVBO);
+    gl.bufferData(gl.ARRAY_BUFFER, boxVerts, gl.STATIC_DRAW);
+
+    const smokePuffs = [];
+    let smokeCd = 0;
+
+    function rebuildFactoryBuffer() {
+      const m = buildFactoryMesh();
+      factoryVertCount = m.vertexCount;
+      wireVertCount = m.wireCount;
+      gl.bindBuffer(gl.ARRAY_BUFFER, factoryVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, m.vertices, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, wireVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, m.wireframe, gl.DYNAMIC_DRAW);
+      meshDirty = false;
+    }
+
+    const locMain = {
+      aPos: gl.getAttribLocation(mainProg, 'aPos'),
+      aNormal: gl.getAttribLocation(mainProg, 'aNormal'),
+      aTangent: gl.getAttribLocation(mainProg, 'aTangent'),
+      aUV: gl.getAttribLocation(mainProg, 'aUV'),
+      aAO: gl.getAttribLocation(mainProg, 'aAO'),
+      aEdge: gl.getAttribLocation(mainProg, 'aEdge'),
+      aMatId: gl.getAttribLocation(mainProg, 'aMatId')
+    };
+    const locShadowPos = gl.getAttribLocation(shadowProg, 'aPos');
+    const locWirePos = gl.getAttribLocation(wireProg, 'aPos');
+
+    function bindMeshAttribs(vbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      const b = STRIDE * 4;
+      gl.enableVertexAttribArray(locMain.aPos);     gl.vertexAttribPointer(locMain.aPos, 3, gl.FLOAT, false, b, 0);
+      gl.enableVertexAttribArray(locMain.aNormal);  gl.vertexAttribPointer(locMain.aNormal, 3, gl.FLOAT, false, b, 12);
+      gl.enableVertexAttribArray(locMain.aTangent); gl.vertexAttribPointer(locMain.aTangent, 3, gl.FLOAT, false, b, 24);
+      gl.enableVertexAttribArray(locMain.aUV);      gl.vertexAttribPointer(locMain.aUV, 2, gl.FLOAT, false, b, 36);
+      gl.enableVertexAttribArray(locMain.aAO);      gl.vertexAttribPointer(locMain.aAO, 1, gl.FLOAT, false, b, 44);
+      gl.enableVertexAttribArray(locMain.aEdge);    gl.vertexAttribPointer(locMain.aEdge, 1, gl.FLOAT, false, b, 48);
+      gl.enableVertexAttribArray(locMain.aMatId);   gl.vertexAttribPointer(locMain.aMatId, 1, gl.FLOAT, false, b, 52);
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Camera Orbit & Resize
+    // ------------------------------------------------------------------
+    let camYaw = 0.56, camPitch = 0.34, camDist = 8.4;
+    let dragging = false, lastX = 0, lastY = 0;
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      camYaw -= (e.clientX - lastX) * 0.008;
+      camPitch = Math.max(0.06, Math.min(1.42, camPitch + (e.clientY - lastY) * 0.008));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      camDist = Math.max(3.8, Math.min(17.0, camDist + e.deltaY * 0.006));
+    }, { passive: false });
+    document.getElementById('resetCamBtn').addEventListener('click', () => { camYaw = 0.56; camPitch = 0.34; camDist = 8.4; });
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    }
+    window.addEventListener('resize', resize);
+
+    // ------------------------------------------------------------------
+    // 5. Render Loop
+    // ------------------------------------------------------------------
+    let simTime = 0, lastT = performance.now(), fpsAccum = 0, fpsFrames = 0, fpsDisplay = 60;
+    const hud = document.getElementById('hud');
+
+    function render(now) {
+      const dt = Math.min((now - lastT) * 0.001, 0.05);
+      lastT = now;
+      simTime += dt * state.fxSpeed;
+
+      fpsAccum += dt; fpsFrames++;
+      if (fpsAccum >= 0.4) {
+        fpsDisplay = Math.round(fpsFrames / fpsAccum);
+        fpsAccum = 0; fpsFrames = 0;
+        hud.textContent = `Tris: ${Math.round(factoryVertCount / 3).toLocaleString()} · Stacks: ${stackTops.length} · ${fpsDisplay} fps`;
+      }
+
+      if (meshDirty) rebuildFactoryBuffer();
+      resize();
+
+      // Update billowing smoke puffs
+      if (state.smokeAmount > 0.02 && stackTops.length > 0) {
+        smokeCd -= dt * state.smokeAmount;
+        if (smokeCd <= 0 && smokePuffs.length < 140) {
+          smokeCd = 0.14;
+          for (const [sx, sy, sz, sr] of stackTops) {
+            smokePuffs.push({
+              x: sx + (Math.random() - 0.5) * sr * 0.6,
+              y: sy,
+              z: sz + (Math.random() - 0.5) * sr * 0.6,
+              vx: 0.45 + Math.random() * 0.35,
+              vy: 0.75 + Math.random() * 0.45,
+              vz: -0.25 + (Math.random() - 0.5) * 0.25,
+              size: sr * (1.2 + Math.random() * 0.5),
+              life: 2.2 + Math.random() * 0.8,
+              maxLife: 3.0
+            });
+          }
+        }
+      }
+      for (let i = smokePuffs.length - 1; i >= 0; i--) {
+        const sm = smokePuffs[i];
+        sm.life -= dt;
+        if (sm.life <= 0) { smokePuffs.splice(i, 1); continue; }
+        sm.x += sm.vx * dt; sm.y += sm.vy * dt; sm.z += sm.vz * dt;
+        sm.size += dt * 0.32;
+      }
+
+      if (state.orbitLight) {
+        state.lightAz = (state.lightAz + dt * 32) % 360;
+        const el = document.getElementById('lightAz'); if (el) el.value = String(Math.round(state.lightAz));
+        const lbl = document.getElementById('val-lightAz'); if (lbl) lbl.textContent = `${Math.round(state.lightAz)}°`;
+      }
+
+      const az = state.lightAz * Math.PI / 180;
+      const el = state.lightEl * Math.PI / 180;
+      const lightDir = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+      const lightPos = [lightDir[0] * 12.0, lightDir[1] * 12.0 + 1.5, lightDir[2] * 12.0];
+      const lightVP = mat4Mul(mat4Ortho(-7.5, 7.5, -7.5, 7.5, 1.0, 28.0), mat4LookAt(lightPos, [0, 1.6, 0], [0, 1, 0]));
+
+      // PASS 1: Shadow Map
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+      gl.viewport(0, 0, SHADOW_RES, SHADOW_RES);
+      gl.clearColor(1, 1, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      if (state.shadowsEnabled) {
+        gl.useProgram(shadowProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'uLightMVP'), false, lightVP);
+        gl.bindBuffer(gl.ARRAY_BUFFER, factoryVBO);
+        gl.enableVertexAttribArray(locShadowPos);
+        gl.vertexAttribPointer(locShadowPos, 3, gl.FLOAT, false, STRIDE * 4, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, factoryVertCount);
+      }
+
+      // PASS 2: Studio Room + Factory
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0.043, 0.055, 0.078, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+
+      const target = [0, Math.min(2.2, state.hallH * 0.65 + 0.5), 0];
+      const camPos = [
+        target[0] + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+        target[1] + Math.sin(camPitch) * camDist,
+        target[2] + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      ];
+      const viewProj = mat4Mul(mat4Perspective(42 * Math.PI / 180, canvas.width / canvas.height, 0.1, 60.0), mat4LookAt(camPos, target, [0, 1, 0]));
+
+      gl.useProgram(mainProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, 'uViewProj'), false, viewProj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, 'uLightVP'), false, lightVP);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uCamPos'), camPos);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uLightDir'), lightDir);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uLightIntensity'), state.lightIntensity);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uAmbient'), state.ambient);
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uWallBumpType'), Math.round(state.wallBumpType));
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uRoofBumpType'), Math.round(state.roofBumpType));
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uStackBumpType'), Math.round(state.stackBumpType));
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uBumpStrength'), state.bumpStrength);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uBumpScale'), state.bumpScale);
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uShadingModel'), Math.round(state.shadingModel));
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uToonBands'), state.toonBands);
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uWallColor'), hexToRgb(state.wallColor));
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uRoofColor'), hexToRgb(state.roofColor));
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uStackColor'), hexToRgb(state.stackColor));
+      gl.uniform3fv(gl.getUniformLocation(mainProg, 'uAccentColor'), hexToRgb(state.accentColor));
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uWinGlow'), state.winGlow);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uSpecStrength'), state.specStrength);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uShininess'), state.shininess);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uMetallic'), state.metallic);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uRimStrength'), state.rimStrength);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uAOStrength'), state.aoStrength);
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uShadowMap'), 0);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uShadowsEnabled'), state.shadowsEnabled ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uShadowOpacity'), state.shadowOpacity);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uShadowSoftness'), state.shadowSoftness);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uShadowTexel'), 1.0 / SHADOW_RES);
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uShaderFx'), Math.round(state.shaderFx));
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uFxIntensity'), state.fxIntensity);
+      gl.uniform1f(gl.getUniformLocation(mainProg, 'uTime'), simTime);
+      gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, 'uModel'), false, mat4Identity());
+
+      // Draw Studio Room
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uIsRoom'), 1);
+      bindMeshAttribs(roomVBO);
+      gl.drawArrays(gl.TRIANGLES, 0, roomMesh.vertexCount);
+
+      // Draw 3D Factory
+      gl.uniform1i(gl.getUniformLocation(mainProg, 'uIsRoom'), 0);
+      bindMeshAttribs(factoryVBO);
+      gl.drawArrays(gl.TRIANGLES, 0, factoryVertCount);
+
+      // PASS 3: Animated Smoke Puffs + Optional Wireframe
+      if (smokePuffs.length > 0 || (state.wireframeToggle && wireVertCount > 0)) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(wireProg);
+        const uMVP = gl.getUniformLocation(wireProg, 'uMVP');
+        const uCol = gl.getUniformLocation(wireProg, 'uColor');
+
+        if (smokePuffs.length > 0) {
+          gl.depthMask(false);
+          gl.bindBuffer(gl.ARRAY_BUFFER, smokeBoxVBO);
+          gl.enableVertexAttribArray(locWirePos);
+          gl.vertexAttribPointer(locWirePos, 3, gl.FLOAT, false, 0, 0);
+          for (const sm of smokePuffs) {
+            const s = sm.size;
+            const a = Math.max(0, Math.min(1, sm.life / sm.maxLife)) * 0.34;
+            const m = new Float32Array([s,0,0,0, 0,s*0.75,0,0, 0,0,s,0, sm.x,sm.y,sm.z,1]);
+            gl.uniformMatrix4fv(uMVP, false, mat4Mul(viewProj, m));
+            gl.uniform4f(uCol, 0.78, 0.80, 0.86, a);
+            gl.drawArrays(gl.TRIANGLES, 0, 36);
+          }
+          gl.depthMask(true);
+        }
+
+        if (state.wireframeToggle && wireVertCount > 0) {
+          const ac = hexToRgb(state.accentColor);
+          gl.uniformMatrix4fv(uMVP, false, viewProj);
+          gl.uniform4f(uCol, ac[0], ac[1], ac[2], 0.65);
+          gl.bindBuffer(gl.ARRAY_BUFFER, wireVBO);
+          gl.enableVertexAttribArray(locWirePos);
+          gl.vertexAttribPointer(locWirePos, 3, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.LINES, 0, wireVertCount);
+        }
+        gl.disable(gl.BLEND);
+      }
+
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  })();
+  </script>
+</body>
+</html>
